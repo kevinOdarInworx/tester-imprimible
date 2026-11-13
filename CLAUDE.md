@@ -79,8 +79,8 @@ mismo contenido para pólizas reales, aunque una sea mucho más rápida.
      **Excepción: 4005 (INFONAVIT)** se trata como autos (`_usa_maestra`):
      su maestra contenedora se arma como una flotilla y tiene dependientes
      de verdad (DEV 100000150813: maestra con 48 incisos en el engagement
-     880000000022825, que mezcla maestras 1020/1025/4005). Es solo para
-     "Buscar pólizas"; "Descargar documentos" la sigue tratando como daños.
+     880000000022825, que mezcla maestras 1020/1025/4005). En "Descargar
+     documentos" lleva Car_Mul + Cert_Ind (ver "Incisos INFONAVIT" ahí).
 
      La relación entre ellos va en un recuadro aparte, **"Engagement"**
      (entre "Pólizas encontradas" y "Endosos"), no como columnas de la tabla:
@@ -216,6 +216,21 @@ Diferencias con generar-imprimibles, a partir de lo aprendido (skills
   endosos fallaría en ~380 (endosos que agregan objetos después de emitir).
   Antes se contaba `INSOR_GDS.INCISOS_VIEW`, que da 0 en Obra Civil
   (0300209967/0141027/00 en STST, 8 objetos: ofrecía Car_Ind).
+- **Incisos INFONAVIT (4005):** es daños pero con maestra y viviendas
+  dependientes en `policy_eng_policies`, como autos. La maestra tiene un solo
+  objeto ("Multincisos"), así que por objetos daría Car_Ind. Se rutea por
+  `eng_pol_type`: la **maestra** lleva `Car_Mul` (emisión y endosos) y el
+  `Cert_Ind` de la emisión de cada vivienda (`_dependientes`: estado ≥ 0,
+  incluye las cerradas 30; el badge "Incisos" cuenta viviendas); la
+  **vivienda** lleva `Cert_Ind` con los parámetros de Car_Ind (emisión y cada
+  endoso) + el `Car_Mul` de su maestra. Car_Ind no se ofrece en ninguno. Por
+  `engagement_id`, cada maestra 4005 va con su Car_Mul + Cert_Ind, y las
+  maestras de autos del mismo engagement con Car_Mul_Autos*; las 4005 ya no
+  salen como Car_Mul_Autos_Maestra. Una 4005 suelta (`eng_pol_type` POLICY)
+  sigue la regla de daños. Caso: UAT 100000237888 (engagement
+  880000000026743), 2 viviendas 100000237889/890. En la emisión INSIS manda
+  el Cert_Ind solo con `string_param1` y sale el mismo PDF que con annex 0:
+  "En INSIS" lo toma como parámetros OK.
 - **Recibos pagados:** `_receipts` calcula `en_blanco` con el mismo filtro
   que `CALCULUS_V5_VIEW` (versión neteada de `Rec_Pag`, en STST y PROD): una
   transacción entra si no está pagada (`paid_status` N/P) **o** si es
@@ -297,7 +312,7 @@ que solo dicen dónde se guarda) con los parámetros del botón:
 - `reportParams` viene como lista o como un solo objeto (Cot_*,
   Car_Mul_Autos) y puede traer `null`.
 - Cómo se ubica cada imprimible en INSIS (`_insis_key`): Car_Ind/Car_Mul/
-  End_Ind por `policy_id` + `annex_id`; Car_Mul_Autos_Maestra por la maestra;
+  Cert_Ind/End_Ind por `policy_id` + `annex_id`; Car_Mul_Autos_Maestra por la maestra;
   Car_Mul_Autos por cualquier MASTER del engagement (en cualquier estado);
   Cot_* por la póliza −4; Rec_Pag por `policy_id` + annex del recibo,
   prefiriendo la llamada cuyo `string_param1` es ese doc_number (un endoso

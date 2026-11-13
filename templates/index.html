@@ -1579,7 +1579,7 @@
         const data = await res.json();
         if (!res.ok) { docHint.innerHTML = '<span class="error">' + escapeHtml(data.error || "Error") + '</span>'; return; }
         const matches = data.matches || [];
-        const via = data.engagement_id ? `Engagement de autos multinciso ${data.engagement_id}.`
+        const via = data.engagement_id ? `Engagement multinciso ${data.engagement_id}.`
           : data.quote_id ? `Resuelto por quote_id ${data.quote_id}.` : "";
         if (data.documentos) {
           docHint.textContent = via;

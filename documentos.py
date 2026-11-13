@@ -10,6 +10,9 @@ con estos cambios:
   SIN_0X pide string_param2/3 que no estan mapeados y sigue sin descarga.
 - Cada recibo dice si tiene todas las cuotas pagadas: la version neteada de
   Rec_Pag (CALCULUS_V5_VIEW descarta paid_status 'Y') lo devuelve en blanco.
+- 4005 INFONAVIT (daños) se arma como autos, con maestra y dependientes en
+  policy_eng_policies: la maestra lleva Car_Mul y cada vivienda (dependiente)
+  su Cert_Ind, con los mismos parametros que Car_Ind, que no se ofrece.
 """
 from __future__ import annotations
 
@@ -26,6 +29,7 @@ REPORTS = {
     "Car_Mul": ("Carátula Multinciso (Daños)", "Carátula"),
     "Car_Mul_Autos": ("Carátula Multinciso Autos", "Carátula"),
     "Car_Mul_Autos_Maestra": ("Carátula Multinciso Autos (Póliza maestra)", "Carátula"),
+    "Cert_Ind": ("Certificado individual (INFONAVIT)", "Carátula"),
     "Cot_Ind": ("Cotización", "Cotización"),
     "Cot_Mul": ("Cotización Multinciso (Daños)", "Cotización"),
     "Cot_Mul_Autos": ("Cotización Multinciso Autos", "Cotización"),
@@ -55,6 +59,14 @@ def _scalar(cur, sql, binds):
 
 def _product(insr_type) -> str:
     return "autos" if str(insr_type or "").startswith("1") else "daños"
+
+
+def _es_infonavit(insr_type) -> bool:
+    """4005 INFONAVIT: producto de daños con maestra contenedora y viviendas
+    dependientes, como una flotilla de autos (ver _usa_maestra en
+    resolver.py). Un engagement puede mezclar maestras 1020/1025/4005 (DEV
+    880000000022825)."""
+    return str(insr_type or "") == "4005"
 
 
 def _count_incisos_danios(cur, policy_id) -> int:
@@ -89,7 +101,7 @@ def _masters(cur, engagement_id):
     """Polizas MASTER en estado 0 del engagement, con su nro de incisos."""
     return _rows(
         cur,
-        "SELECT pep.policy_id, po.policy_no, po.policy_lot, "
+        "SELECT pep.policy_id, po.policy_no, po.policy_lot, po.insr_type, "
         "  (SELECT COUNT(*) FROM insis_gen_v10.policy_eng_policies d "
         "     WHERE d.engagement_id = pep.engagement_id "
         "       AND d.master_policy_id = pep.policy_id) AS incisos "
@@ -100,6 +112,37 @@ def _masters(cur, engagement_id):
         "ORDER BY pep.policy_id",
         {"e": engagement_id},
     )
+
+
+def _dependientes(cur, master_policy_id):
+    """Viviendas (DEPENDENT) emitidas de una maestra INFONAVIT, en orden de
+    inciso (policy.attr5; las que no lo tienen van al final, por policy_id).
+    Estado >= 0, como `emitida` en compute_documents: incluye las cerradas
+    (30), que igual tuvieron su certificado."""
+    deps = _rows(
+        cur,
+        "SELECT DISTINCT po.policy_id, po.policy_no, po.policy_state, po.attr5 AS inciso "
+        "FROM insis_gen_v10.policy_eng_policies pep "
+        "JOIN insis_gen_v10.policy po ON po.policy_id = pep.policy_id "
+        "WHERE pep.master_policy_id = :m AND pep.eng_pol_type = 'DEPENDENT' "
+        "  AND po.policy_state >= 0",
+        {"m": master_policy_id},
+    )
+
+    def orden(d):
+        n = str(d["inciso"] or "")
+        return (0, int(n), d["policy_id"]) if n.isdigit() else (1, 0, d["policy_id"])
+
+    return sorted(deps, key=orden)
+
+
+def _poliza(cur, policy_id):
+    rows = _rows(
+        cur,
+        "SELECT policy_id, policy_no, policy_state FROM insis_gen_v10.policy WHERE policy_id = :p",
+        {"p": policy_id},
+    )
+    return rows[0] if rows else None
 
 
 def _quote_id(cur, policy_id):
@@ -202,20 +245,23 @@ _DOC_ID_REPORT = {
 
 def _insis_calls(cur, policy_ids) -> list[dict]:
     policy_ids = sorted({p for p in policy_ids if p is not None})
-    if not policy_ids:
-        return []
-    binds = {f"p{i}": p for i, p in enumerate(policy_ids)}
-    return _rows(
-        cur,
-        "SELECT doc.policy_id, doc.annex_id, doc.doc_id, doc.doc_state, ctrl.process_type, "
-        "  ctrl.result_state, DBMS_LOB.SUBSTR(ctrl.result_details, 300, 1) AS result_details, "
-        "  ctrl.payload_json, TO_CHAR(ctrl.start_time, 'DD/MM/YYYY HH24:MI') AS fecha, "
-        "  ctrl.start_time, ctrl.created_by "
-        "FROM insis_gen_v10.doc_documents doc "
-        "LEFT JOIN insis_cust_addon.cust_doc_printout_ctrl ctrl ON ctrl.doc_seq = doc.doc_seq "
-        f"WHERE doc.policy_id IN ({', '.join(':' + k for k in binds)})",
-        binds,
-    )
+    calls = []
+    # De a 500: una maestra INFONAVIT lista el Cert_Ind de cada vivienda y
+    # Oracle no acepta mas de 1000 elementos en un IN.
+    for i in range(0, len(policy_ids), 500):
+        binds = {f"p{j}": p for j, p in enumerate(policy_ids[i:i + 500])}
+        calls += _rows(
+            cur,
+            "SELECT doc.policy_id, doc.annex_id, doc.doc_id, doc.doc_state, ctrl.process_type, "
+            "  ctrl.result_state, DBMS_LOB.SUBSTR(ctrl.result_details, 300, 1) AS result_details, "
+            "  ctrl.payload_json, TO_CHAR(ctrl.start_time, 'DD/MM/YYYY HH24:MI') AS fecha, "
+            "  ctrl.start_time, ctrl.created_by "
+            "FROM insis_gen_v10.doc_documents doc "
+            "LEFT JOIN insis_cust_addon.cust_doc_printout_ctrl ctrl ON ctrl.doc_seq = doc.doc_seq "
+            f"WHERE doc.policy_id IN ({', '.join(':' + k for k in binds)})",
+            binds,
+        )
+    return calls
 
 
 def _report_params(payload):
@@ -243,7 +289,7 @@ def _insis_key(it, policy_id, master_ids):
     """(policy_ids, annex_id) con los que INSIS guarda este imprimible, o
     None si INSIS no lo genera (siniestros)."""
     report, params = it["report"], it["params"]
-    if report in ("Car_Ind", "Car_Mul", "End_Ind"):
+    if report in ("Car_Ind", "Car_Mul", "Cert_Ind", "End_Ind"):
         return [params[0]], params[1]
     if report == "Car_Mul_Autos_Maestra":
         return [params[1]], 0
@@ -282,6 +328,11 @@ def _insis_estado(it, calls) -> dict:
     if enviados is None:
         return {**base, "estado": "sin_params",
                 "mensaje": f"{cuando} no mandó reportParams: el PDF que guardó está en blanco."}
+    if (it["report"] == "Cert_Ind" and len(enviados) == 1 and len(esperado) == 2
+            and str(esperado[1]) == "0"):
+        # En la emision INSIS manda el Cert_Ind solo con el policy_id, y sale
+        # el mismo PDF que con annex 0 (UAT 09/11, 100000237889).
+        enviados = enviados + [0]
     if (len(enviados) < len(esperado)
             or any(str(e) != str(s) for e, s in zip(esperado, enviados))):
         return {**base, "estado": "distintos",
@@ -341,15 +392,42 @@ def _maestra_items(engagement_id, masters):
     ]
 
 
+def _cert_items(dependientes):
+    """Cert_Ind de la emision de cada vivienda de una maestra INFONAVIT."""
+    items = []
+    for d in dependientes:
+        partes = [f"Inciso {d['inciso']}" if d["inciso"] else None, d["policy_no"] or str(d["policy_id"])]
+        nota = "Póliza cerrada (estado 30)" if d["policy_state"] == 30 else None
+        items.append(_item("Cert_Ind", [d["policy_id"], 0], subtitulo=" — ".join(p for p in partes if p),
+                           nota=nota))
+    return items
+
+
+def _infonavit_maestra_items(cur, master):
+    """Maestra INFONAVIT: su Car_Mul (de la emision) + el Cert_Ind de cada vivienda."""
+    deps = _dependientes(cur, master["policy_id"])
+    sub = f"Maestra {master.get('policy_no') or master['policy_id']} ({len(deps)} incisos)"
+    return [_item("Car_Mul", [master["policy_id"], 0], subtitulo=sub)] + _cert_items(deps)
+
+
 def compute_for_engagement(env_key: str, engagement_id) -> dict:
-    """Engagement de autos multinciso: Car_Mul_Autos + una maestra por MASTER en estado 0."""
+    """Engagement multinciso. Autos: Car_Mul_Autos + una maestra por MASTER en
+    estado 0. INFONAVIT (4005): por maestra, su Car_Mul + el Cert_Ind de cada
+    vivienda. Un engagement puede mezclar los dos."""
     engagement_id = _native(engagement_id)
     with get_connection(env_key) as conn:
         with conn.cursor() as cur:
             masters = _masters(cur, engagement_id)
-            items = [_item("Car_Mul_Autos", [engagement_id])] + _maestra_items(engagement_id, masters)
+            autos = [m for m in masters if not _es_infonavit(m["insr_type"])]
+            infonavit = [m for m in masters if _es_infonavit(m["insr_type"])]
+            items = []
+            if autos or not infonavit:
+                items = [_item("Car_Mul_Autos", [engagement_id])] + _maestra_items(engagement_id, autos)
+            for m in infonavit:
+                items += _infonavit_maestra_items(cur, m)
             _attach_insis(cur, items, None, _all_master_ids(cur, engagement_id))
-    return {"producto": "autos", "engagement_id": engagement_id, "masters": len(masters), "items": items}
+    return {"producto": "autos" if autos or not infonavit else "daños",
+            "engagement_id": engagement_id, "masters": len(masters), "items": items}
 
 
 def compute_documents(env_key: str, policy: dict) -> dict:
@@ -391,18 +469,35 @@ def compute_documents(env_key: str, policy: dict) -> dict:
         with conn.cursor() as cur:
             autos_multinciso = False
             eng_tipo = None
+            # Rol de la poliza en un engagement INFONAVIT (MASTER/DEPENDENT);
+            # None si no es 4005 o es una poliza suelta (eng_pol_type POLICY).
+            infonavit = None
             if producto == "autos":
                 eng = _engagement_of(cur, policy_id)
                 engagement_id = eng["engagement_id"] if eng else None
                 eng_tipo = eng["eng_pol_type"] if eng else None
                 if engagement_id:
-                    masters = _masters(cur, engagement_id)
+                    # Las maestras INFONAVIT de un engagement mixto no llevan
+                    # Car_Mul_Autos_Maestra.
+                    masters = [m for m in _masters(cur, engagement_id) if not _es_infonavit(m["insr_type"])]
                     autos_multinciso = bool(masters)
                 incisos = len(masters) if autos_multinciso else 0
                 multinciso = autos_multinciso
             else:
                 incisos = _count_incisos_danios(cur, policy_id)
                 multinciso = incisos > 1
+                if _es_infonavit(policy.get("insr_type")):
+                    eng = _engagement_of(cur, policy_id)
+                    if eng and eng["eng_pol_type"] in ("MASTER", "DEPENDENT"):
+                        infonavit = eng
+                        engagement_id = eng["engagement_id"]
+
+            dependientes = []
+            if infonavit and infonavit["eng_pol_type"] == "MASTER":
+                # La maestra tiene un solo objeto ("Multincisos"): los incisos
+                # son sus viviendas dependientes.
+                dependientes = _dependientes(cur, policy_id)
+                incisos = len(dependientes)
 
             # Carátula: una por la emision y una por cada endoso, salvo autos
             # multinciso (Car_Mul_Autos* no reciben annex_id).
@@ -414,6 +509,24 @@ def compute_documents(env_key: str, policy: dict) -> dict:
                                            subtitulo=f"Maestra {policy_no or policy_id}"))
                     else:
                         items.extend(_maestra_items(engagement_id, masters))
+                elif infonavit and infonavit["eng_pol_type"] == "MASTER":
+                    # Maestra INFONAVIT: Car_Mul (emision y endosos) + el
+                    # Cert_Ind de cada vivienda. Car_Ind no corresponde.
+                    items.append(_item("Car_Mul", [policy_id, 0], subtitulo="Emisión"))
+                    for e in endosos:
+                        items.append(_item("Car_Mul", [policy_id, e["annex_id"]], subtitulo=e["sub"]))
+                    items.extend(_cert_items(dependientes))
+                elif infonavit:
+                    # Vivienda INFONAVIT: Cert_Ind con los parametros de
+                    # Car_Ind (emision y cada endoso) + el Car_Mul de su maestra.
+                    items.append(_item("Cert_Ind", [policy_id, 0], subtitulo="Emisión"))
+                    for e in endosos:
+                        items.append(_item("Cert_Ind", [policy_id, e["annex_id"]], subtitulo=e["sub"]))
+                    maestra = _poliza(cur, infonavit["master_policy_id"]) if infonavit["master_policy_id"] else None
+                    if maestra and (maestra["policy_state"] or 0) >= 0:
+                        items.append(_item("Car_Mul", [maestra["policy_id"], 0],
+                                           subtitulo=f"Maestra {maestra['policy_no'] or maestra['policy_id']}"))
+                        masters = [maestra]
                 else:
                     report = "Car_Mul" if multinciso else "Car_Ind"
                     items.append(_item(report, [policy_id, 0], subtitulo="Emisión"))
