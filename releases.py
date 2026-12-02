@@ -12,6 +12,12 @@ repo INSOR que lo nombran. Campos de cada item:
   imprimibles) o "sin_registro" (no hay commits ni items en ADO para saberlo,
   p.ej. incidentes de L2).
 - vistas / jasper / commits: lo que cambiamos (solo si lado = imprimibles).
+  objetos: otros objetos de base que no son vistas (p.ej. una funcion).
+- release: el release de INSIS del item (S1702...), si viene en la planilla.
+
+A nivel release, "pasos" (opcional) es la lista de que pisar en PROD y en
+que orden ({que, donde, detalle}), para cuando el orden importa (p.ej. una
+funcion que tiene que existir antes de publicar el Jasper que la llama).
 - en_correo: False si va en el pase pero no figuraba en el correo (p.ej. bugs
   hijos de una historia que si figura, ver incluido_por). confirmar: True si
   no se sabe si va en este pase.

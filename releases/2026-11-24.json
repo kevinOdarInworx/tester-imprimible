@@ -1,0 +1,122 @@
+{
+  "fecha": "2026-11-24",
+  "nombre": "GDS - MX - VoBo liberación a Prod 24 de noviembre de 2026",
+  "fuente": "Correo de VoBo de Hugo Alva Monterroso del 23/11 (5 ítems; el cuerpo dice \"mañana 19 de noviembre\", pero el asunto y la fecha del correo son del 24). Lo que tocamos sale de los commits del repo INSOR, del estado en Azure DevOps y del texto de las vistas en UAT, STST y PROD, revisado el 24/11 a la mañana.",
+  "notas": [
+    "Lo único nuestro es INC1109018: la vista REC_NOT_NETEADO_VIEW y 3 jrxml de FASE_1/Rec_Pag (commit ab43fa2a del 20/11).",
+    "La vista ya está en PROD: REC_NOT_NETEADO_VIEW se instaló el 20/11 a las 15:49 y es igual a origin/develop (trae TIPO_DOC y también el cambio del bug 342906). STST también es igual al repo; UAT no tiene TIPO_DOC. Como la columna nueva va al final y los jrxml de PROD hacen SELECT *, el Rec_Pag de PROD siguió saliendo igual. En el pase solo falta desplegar los 3 jrxml. Reinstalar la vista no cambia nada.",
+    "Al 24/11, PROD sigue corriendo la consulta vieja del subreporte (en v$sql de DM_DBA no hay consultas con TIPO_DOC; la última, del 23/11 a las 22:57). Después del pase deberían aparecer las consultas con TIPO_DOC y N_NOTA_CREDITO.",
+    "Rec_Pag_F1.jrxml también figura en el commit, pero solo con un cambio en la ruta del logo de OXXO, y su subreporte está con printWhen false en el master: no hace falta desplegarlo. Nota_Credito.jrxml (no neteado) no cambia.",
+    "En Rec_Pag_F1_Neteado.jrxml el logo de OXXO pasó de \"PRINTOUTS/FASE_1/Rec Pag/images/1.png\" a \"./images/1.png\", igual que el logo de GDS del mismo archivo. Después del pase conviene ver un Rec_Pag de Autos o de 3001 y confirmar que el logo de OXXO salga.",
+    "Prueba después del pase: PREMIUM-277993 (100000258121, 0000201112/0153444/00, PROD) tiene que salir como nota de crédito por 321.60. PREMIUM-268855 (100000230231) da dos páginas: recibo de 25,585.33 y nota de 941.62.",
+    "Ready for PROD que no figura en el correo: 332867 (Vida, BENEFICIARIOS_VIDA_VIEW, commit c5324f23 de Tomas Marsili). Es del stack HLT y no se registra acá.",
+    "Sin commit en el repo local hay cambios en annex_details.sql, calculusV5_acumulativo.sql y policy_details.sql (GDS/Complementarias, del 17/11, pruebas). No van en el pase."
+  ],
+  "items": [
+    {
+      "id": "INC1109018",
+      "tipo": "Incidente",
+      "track": "L2-INSOR",
+      "titulo": "Endoso D 3000114110 3000114109 genera recibo en lugar de nota de crédito póliza 0/956/153444",
+      "lado": "imprimibles",
+      "vistas": [
+        "REC_NOT_NETEADO_VIEW"
+      ],
+      "jasper": [
+        "Rec_Pag_master.jrxml",
+        "Rec_Pag_F1_Neteado.jrxml",
+        "Nota_Credito_Neteado.jrxml"
+      ],
+      "commits": [
+        "ab43fa2a"
+      ],
+      "nota": "Cada página del Rec_Pag neteado es nota de crédito si es de un endoso C o si su neto es negativo, y si no, es recibo (TIPO_DOC, como en Salud). Aplica a todos los endosos y se mantiene \"TOTAL A DEVOLVER\". La vista ya está en PROD desde el 20/11; faltan los 3 jrxml. Impacto en 7 días de PROD (3,850 documentos): solo cambia PREMIUM-277993."
+    },
+    {
+      "id": "343579",
+      "tipo": "US",
+      "track": "Evolutivo",
+      "titulo": "Emisión de Vehiculos Alto Valor (Funcionalidad Multi inciso)",
+      "lado": "insis",
+      "nota": "Regla de INSIS: emitir vehículos de más de 4 MDP sin usuario suscriptor deja de aplicar en multiinciso (maestra e incisos, por layout o manual). Ready for PROD en Azure DevOps. Sin commits en INSOR."
+    },
+    {
+      "id": "INC1108940",
+      "tipo": "Incidente",
+      "track": "L2",
+      "titulo": "GDS | Siniestros | No permite calcular - REINCIDENCIA",
+      "lado": "sin_registro",
+      "nota": "Siniestros. Sin commits en INSOR."
+    },
+    {
+      "id": "INC1108953",
+      "tipo": "Incidente",
+      "track": "L2-INSOR",
+      "titulo": "IP050 INSOR | DAÑOS | PRODUCTO: Contrato de No Adhesión | ENDOSO: Cancelación por falta de pago | No se genera trama",
+      "lado": "sin_registro",
+      "nota": "Trama del IP050 (INSORDB, esquema INSOR_DM_IP050). No es de imprimibles. Sin commits en INSOR."
+    },
+    {
+      "id": "INC1108954",
+      "tipo": "Incidente",
+      "track": "L2-INSOR",
+      "titulo": "IP050 INSOR | DAÑOS | PRODUCTO: Contrato de No Adhesión | ENDOSO: Cancelación a solicitud de la compañía | No genera trama",
+      "lado": "sin_registro",
+      "nota": "Trama del IP050 (INSORDB, esquema INSOR_DM_IP050). No es de imprimibles. Sin commits en INSOR."
+    },
+    {
+      "id": "342906",
+      "tipo": "Bug",
+      "track": "Evolutivo",
+      "titulo": "GDS - Daños | INFONAVIT | Emisión -Fechas incorrectas en recibos",
+      "lado": "imprimibles",
+      "en_correo": false,
+      "confirmar": true,
+      "vistas": [
+        "REC_NOT_NETEADO_VIEW",
+        "REC_NOT_VIEW"
+      ],
+      "commits": [
+        "b4ae68b7"
+      ],
+      "nota": "Ready for PROD y no figura en el correo. La parte de REC_NOT_NETEADO_VIEW ya está en PROD porque viajó con la vista de INC1109018 el 20/11. REC_NOT_VIEW sigue en PROD con la versión del 05/08, sin el cambio (UAT la tiene desde el 13/11)."
+    }
+  ],
+  "foto": {
+    "tomada": "2026-11-24T07:10:36",
+    "ref": "origin/develop",
+    "errores": {},
+    "vistas": {
+      "REC_NOT_NETEADO_VIEW": {
+        "archivo": "GDS/FASE 1/rec-pag_nota-cred-acumulativo.sql",
+        "commit": {
+          "hash": "ab43fa2a",
+          "date": "2026-11-20",
+          "author": "Kevin Odar",
+          "subject": "INC1109018 rec pag - nota de credito en endosos D, cuando se devuelve prima a cliente"
+        },
+        "md5_repo": "75c743dea241f8be8d2fa063d2121a7f",
+        "md5": {
+          "UAT": "1fca0ed122ca1262837691fa6c799c41",
+          "STST": "75c743dea241f8be8d2fa063d2121a7f",
+          "PROD": "75c743dea241f8be8d2fa063d2121a7f"
+        }
+      },
+      "REC_NOT_VIEW": {
+        "archivo": "GDS/FASE 1/rec-pag_nota-cred.sql",
+        "commit": {
+          "hash": "b4ae68b7",
+          "date": "2026-11-13",
+          "author": "Kevin Odar",
+          "subject": "Bug 342906 rec pag - se ajusta fechas para infonavit"
+        },
+        "md5_repo": "53a637101ac0072d125f6ab955e7bf21",
+        "md5": {
+          "UAT": "53a637101ac0072d125f6ab955e7bf21",
+          "STST": "a16187c4f4ca1a1fa1b089604e61cb36",
+          "PROD": "a16187c4f4ca1a1fa1b089604e61cb36"
+        }
+      }
+    }
+  }
+}

@@ -424,7 +424,12 @@ por release. No consulta la base: lee `releases/AAAA-MM-DD.json`
   contenido a liberar de cada ítem en Azure DevOps y de los commits del repo
   INSOR que lo nombran (`git log --all --grep=<id>`). Cada ítem lleva `lado`:
   `imprimibles` (con `vistas`, `jasper`, `commits`), `insis`, `no_aplica` o
-  `sin_registro` (p.ej. incidentes de L2 sin commits ni ítems en ADO). Los
+  `sin_registro` (p.ej. incidentes de L2 sin commits ni ítems en ADO).
+  Opcionales: `objetos` (objetos de base que no son vistas, p.ej. la función
+  `CUST_GET_DOCLIC_DANOS`; columna "Otros objetos", solo si alguno trae),
+  `release` (el S… de INSIS de la planilla) y, a nivel release, `pasos`
+  (`{que, donde, detalle}`: tarjeta "Qué pisar, en orden", para cuando el
+  orden importa; la usó el 2026-12-03, función antes que los Jasper). Los
   ítems que van pero no figuraban en el correo llevan `en_correo: false` (y
   `incluido_por` si son hijos de una historia que sí figura); los que no se
   sabe si van, `confirmar: true`. Ojo: los commits que nombran una US pueden
@@ -435,7 +440,7 @@ por release. No consulta la base: lee `releases/AAAA-MM-DD.json`
   vista del release, el archivo y commit del repo y el md5 de UAT, STST y
   PROD en ese momento: queda registrado qué versión iba en el pase. Tomarla
   cuando el release está listo para salir (y repetirla si cambia el repo).
-- **Detalle en pantalla:** notas, "Lo que tocamos" (vistas como botones que
+- **Detalle en pantalla:** notas, "Qué pisar, en orden" (si hay `pasos`), "Lo que tocamos" (vistas como botones que
   abren "Comparar vistas" con ese release y esa vista, Jasper, commits con
   link a GitHub), la foto y "El resto del pase". "Comparar estas vistas
   ahora" abre "Comparar vistas" con el conjunto del release (`vIrA`).

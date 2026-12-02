@@ -2476,7 +2476,8 @@
 
     function rItemCell(i) {
       return `<span class="mono" style="font-weight:600">${escapeHtml(String(i.id))}</span>` +
-             `<div class="muted" style="font-size:12px">${escapeHtml(i.tipo || "")}${i.track ? " · " + escapeHtml(i.track) : ""}</div>`;
+             `<div class="muted" style="font-size:12px">${escapeHtml(i.tipo || "")}${i.track ? " · " + escapeHtml(i.track) : ""}</div>` +
+             (i.release ? `<div class="muted" style="font-size:12px">Release ${escapeHtml(i.release)}</div>` : "");
     }
 
     function rRenderDetail(rel) {
@@ -2502,16 +2503,31 @@
         ${(rel.notas || []).length ? `<div class="rel-notes">${rel.notas.map(n => `<div class="rel-note">${escapeHtml(n)}</div>`).join("")}</div>` : ""}
       </div>`;
 
+      // "pasos" (opcional): qué hay que pisar en PROD y en qué orden, cuando el orden importa
+      const pasos = (rel.pasos || []).length ? `<div class="card"><h2>Qué pisar, en orden</h2>
+        <div class="cases-wrap" style="overflow-x:auto"><table class="cases">
+          <thead><tr><th>#</th><th>Qué</th><th>Dónde</th><th>Detalle</th></tr></thead>
+          <tbody>${rel.pasos.map((p, n) => `<tr>
+            <td class="num" style="font-weight:600">${n + 1}</td>
+            <td class="wrap" style="font-weight:600">${escapeHtml(p.que || "")}</td>
+            <td class="wrap">${escapeHtml(p.donde || "")}</td>
+            <td class="wrap muted" style="font-size:12px">${escapeHtml(p.detalle || "")}</td>
+          </tr>`).join("")}</tbody>
+        </table></div></div>` : "";
+
+      // "objetos": objetos de base que no son vistas (funciones, paquetes); la columna solo aparece si hay alguno
+      const conObjetos = nuestros.some(i => (i.objetos || []).length);
       const tocamos = `<div class="card"><h2>Lo que tocamos</h2>
         <div class="cases-wrap" style="overflow-x:auto"><table class="cases">
-          <thead><tr><th>Ítem</th><th>Qué es</th><th>Vistas</th><th>Jasper</th><th>Commits</th></tr></thead>
+          <thead><tr><th>Ítem</th><th>Qué es</th><th>Vistas</th>${conObjetos ? "<th>Otros objetos</th>" : ""}<th>Jasper</th><th>Commits</th></tr></thead>
           <tbody>${nuestros.map(i => `<tr>
             <td>${rItemCell(i)}</td>
             <td class="wrap">${escapeHtml(i.titulo)}${rFlags(i)}${i.nota ? `<div class="muted" style="font-size:12px;margin-top:4px">${escapeHtml(i.nota)}</div>` : ""}</td>
             <td>${(i.vistas || []).map(n => `<button type="button" class="chip-item" data-ir-vista="${escapeAttr(n)}" data-set="${set}" title="Ver en Comparar vistas">${escapeHtml(n)}</button>`).join("") || '<span class="muted">—</span>'}</td>
+            ${conObjetos ? `<td>${(i.objetos || []).map(o => `<span class="chip-item">${escapeHtml(o)}</span>`).join("") || '<span class="muted">—</span>'}</td>` : ""}
             <td>${(i.jasper || []).map(j => `<span class="chip-item">${escapeHtml(j)}</span>`).join("") || '<span class="muted">—</span>'}</td>
             <td>${(i.commits || []).map(c => `<a class="commit" href="${R_GITHUB_COMMIT}${encodeURIComponent(c)}" target="_blank" rel="noopener">${escapeHtml(c)}</a>`).join("") || '<span class="muted">—</span>'}</td>
-          </tr>`).join("") || '<tr><td colspan="5" class="muted">En este release no tocamos vistas ni Jasper.</td></tr>'}</tbody>
+          </tr>`).join("") || `<tr><td colspan="${conObjetos ? 6 : 5}" class="muted">En este release no tocamos vistas ni Jasper.</td></tr>`}</tbody>
         </table></div></div>`;
 
       let foto = "";
@@ -2542,7 +2558,7 @@
           </tr>`).join("") || '<tr><td colspan="3" class="muted">—</td></tr>'}</tbody>
         </table></div></div>`;
 
-      $("relDetail").innerHTML = head + tocamos + foto + restoCard;
+      $("relDetail").innerHTML = head + pasos + tocamos + foto + restoCard;
     }
 
     $("relListBody").addEventListener("click", (e) => {

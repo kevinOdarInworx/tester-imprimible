@@ -1,0 +1,195 @@
+{
+  "fecha": "2026-12-03",
+  "nombre": "Deploy a PROD 03 de diciembre de 2026",
+  "fuente": "Planilla del pase (9 ítems, captura del 02/12; los 5 primeros con Check RM = Deploy). Lo que tocamos sale de los commits del repo INSOR, del estado y el contenido a liberar de cada ítem en Azure DevOps, y de RAWDB y v$sql de STST y PROD, revisado el 02/12 a la tarde.",
+  "pasos": [
+    {
+      "que": "Crear la función INSOR_GDS.CUST_GET_DOCLIC_DANOS",
+      "donde": "RAWDB PROD, como DM_DBA",
+      "detalle": "Primero, antes que los Jasper. Script: Desktop\\Kevin\\Pases\\2026-12-03_US344874_doclick\\1_instalar_funcion_doclick_PROD.sql (repo b29839b8, versión 1.1, igual a STST). Verificar con los bloques 1 y 2 de 2_verificar.sql."
+    },
+    {
+      "que": "Car_Ind_master.jrxml + images/Membresia_Doclic_Danios.jpg",
+      "donde": "JasperServer PROD, reporte Car_Ind",
+      "detalle": "HEAD de develop (b0971e9f). La imagen va con ruta fija, así la sube el publish."
+    },
+    {
+      "que": "Car_Mul_Master.jrxml + images/Membresia_Doclic_Danios.jpg",
+      "donde": "JasperServer PROD, reporte Car_Mul",
+      "detalle": "HEAD de develop (1907ba3e). Car_Mul.jrxml no hace falta."
+    },
+    {
+      "que": "Probar",
+      "donde": "OIC PROD + v$sql",
+      "detalle": "Car_Ind de 100000287356 y de 100000280294, y Car_Mul de 100000286556: hoja de Doclick primero. Un Car_Ind de Autos con Doclick sigue con su imagen. Bloque 3 de 2_verificar.sql."
+    }
+  ],
+  "notas": [
+    "Lo único nuestro es Doclick (US 344874). Arrastra lo de la US 328017 y el bug 344859, los dos ya cerrados en Azure DevOps: una función nueva en RAWDB y dos jrxml con su imagen. No hay vistas.",
+    "El orden importa: Car_Ind_master y Car_Mul_Master llaman a la función en su consulta principal. Si se publican sin la función, Oracle rechaza la consulta entera (ORA-00904, probado en PROD el 02/12) y fallan todas las carátulas Car_Ind, de cualquier producto, y las Car_Mul de Daños.",
+    "Estado al 02/12: la función no existe en PROD ni en UAT; en STST está la versión 1.1, igual al repo. En PROD, Car_Ind_master y Car_Mul_Master corren sin Doclick de Daños (v$sql), y STST corre exactamente la consulta del repo.",
+    "La función de RAWDB es una copia de la de INSIS. El deploy 1039 de INSIS recompila la de ellos (INSIS_CUST_ADDON); la de RAWDB la instalamos nosotros.",
+    "Car_Ind_master del repo trae además dos cambios anteriores: la ruta de Equipo Electrónico 4003 (US 278929, Active) y el corte del Car_Ind para INFONAVIT 4005 (bugs 340853 y 340855). En PROD no hay pólizas 4003, y el corte del 4005 es lo buscado desde el pase de INFONAVIT del 30/11.",
+    "Car_Mul.jrxml se deja como está: en 1907ba3e solo cambió una mejora de rendimiento (CALCULUS_V3_VIEW filtrada por póliza) y desde el 03/11 trae lo de Equipo Electrónico (US 320761, In Analysis). Car_Mul_Master llama al mismo subreporte de siempre.",
+    "Después del pase: la función no mira fechas. Toda Residencial con canal Doclick que se reimprima va a salir con la hoja, también las de vigencia anterior al 30/11 que no llevan el recargo de 220. En PROD hay 188 Residencial vigentes con canal 1 o 2 (182 y 6). Hogar Protegido no tiene pólizas emitidas.",
+    "Ready for PROD con commits nuestros que no figuran en la planilla: 345275 (subsecuentes en Contado, d21cb0e4) y 345053 (Póliza Hidalgo multiinciso, 49038aee; su historia 339926 sigue In Analysis). No tocan los archivos de Doclick. Si no van, no instalar CAR_IND_AUTOS_VIEW ni los jrxml de Car Mul Autos del HEAD.",
+    "Sin commit en el repo local hay cambios en calculusV5_acumulativo.sql, end-ind_autos_danios.sql, rec-pag_nota-cred*.sql y End_Ind.jrxml. No van en el pase."
+  ],
+  "items": [
+    {
+      "id": "344874",
+      "tipo": "US",
+      "track": "Evolutivo",
+      "release": "S1702, S1708",
+      "titulo": "MEMBRESIA DOCLICK - 2307 RESIDENCIAL Y 2310 HOGRA PROTEGIDO - Complemento",
+      "lado": "imprimibles",
+      "vistas": [],
+      "objetos": [
+        "INSOR_GDS.CUST_GET_DOCLIC_DANOS (función)"
+      ],
+      "jasper": [
+        "Car_Ind_master.jrxml",
+        "Car_Ind/images/Membresia_Doclic_Danios.jpg",
+        "Car_Mul_Master.jrxml",
+        "Car_Mul/images/Membresia_Doclic_Danios.jpg"
+      ],
+      "commits": [
+        "b29839b8",
+        "92047a6b",
+        "b0971e9f",
+        "1907ba3e"
+      ],
+      "nota": "Hoja de la membresía Doclick como primera página de la carátula de Residencial y Hogar Protegido, según el canal de venta: 1 Tradicional, 2 Portal, 4 Corredores, 7 Tradicional asistido y no asistido, 10 Corredores Portal y 13 Tradicional Portal. En Car_Mul solo aplica Residencial. Lo de INSIS es el recargo de 220 MXN u 11 USD en Asistencias (deploys 1039 y 1041). Incluye la US 328017 (carátula, 1907ba3e y b0971e9f) y el bug 344859 (canal 1, 92047a6b), cerrados el 30/11."
+    },
+    {
+      "id": "343143",
+      "tipo": "US",
+      "track": "Evolutivo",
+      "release": "S1680",
+      "titulo": "Excluir la generación automática de póliza obligatoria al pago para Póliza Hidalgo",
+      "lado": "insis",
+      "nota": "Deploy 1017-343143-HidalgoSinRCObligatoria. Al pagar una Póliza Hidalgo ya no se genera sola la póliza de RC obligatoria. Sin commits en INSOR."
+    },
+    {
+      "id": "325566",
+      "tipo": "US",
+      "track": "Evolutivo",
+      "release": "S1682",
+      "titulo": "Derechos de Póliza Diferenciados por Agente",
+      "lado": "insis",
+      "nota": "Deploys 1009-325566-DerechosPolizaPorAgente y 1020-325566-FA020OrdenConfiguracion. Los imprimibles leen los derechos que calcula INSIS. Sin commits en INSOR."
+    },
+    {
+      "id": "345706",
+      "tipo": "Bug",
+      "track": "Evolutivo",
+      "release": "S1712",
+      "titulo": "MEMBRESIA DOCLICK - 2307 Y 2310 ENDOSOS con error de prima minima",
+      "lado": "insis",
+      "nota": "Deploy 1049-345706-PrimaMinimaSoloEmision: la prima mínima se aplica solo en la emisión. Hijo de 344874. Sin commits en INSOR."
+    },
+    {
+      "id": "345657",
+      "tipo": "Bug",
+      "track": "Evolutivo",
+      "release": "N/T",
+      "titulo": "MEMBRESIA DOCLICK - 2307 RESIDENCIAL SIN RECARGO",
+      "lado": "insis",
+      "nota": "Recargo de Asistencias de INSIS (344874). Ready for PROD sin release propio ni Check RM en la planilla. Sin commits en INSOR."
+    },
+    {
+      "id": "345658",
+      "tipo": "Bug",
+      "track": "Evolutivo",
+      "release": "N/T",
+      "titulo": "MEMBRESIA DOCLICK - 2310 HOGAR PROTEGIDO SIN RECARGO EN ASISTENCIAS",
+      "lado": "insis",
+      "nota": "Recargo de Asistencias de INSIS (344874). INSIS mostró que el recargo sí se aplicaba (va en la columna Descuento) y QA lo dio por exitoso el 30/11. Sin release propio. Sin commits en INSOR."
+    },
+    {
+      "id": "INC1108996",
+      "tipo": "Incidente",
+      "track": "L2",
+      "release": "S1710",
+      "titulo": "Excepción en Cierre Diario 17/11/2026 - srv_events.Process_Functions.INSIS_CUST_ADDON.CUST_SYS_PERIODS_BO.UPDATE_STATUS_AGENT - ORA-20999",
+      "lado": "sin_registro",
+      "nota": "Cierre diario de INSIS (estado de agentes). No es de imprimibles. Sin commits en INSOR."
+    },
+    {
+      "id": "INC1108746",
+      "tipo": "Incidente",
+      "track": "L2",
+      "release": "S1703",
+      "titulo": "GDS | Siniestros | No se genera documento SAP",
+      "lado": "sin_registro",
+      "nota": "Documento contable de siniestros hacia SAP. No es de imprimibles. Sin commits en INSOR."
+    },
+    {
+      "id": "SCTASK0808437",
+      "tipo": "Task",
+      "track": "L2",
+      "release": "S1685",
+      "titulo": "Incluir ramo Autos por tipo de cédula de agente",
+      "lado": "sin_registro",
+      "nota": "Tarea de ServiceNow sobre agentes. No es de imprimibles."
+    },
+    {
+      "id": "345275",
+      "tipo": "Bug",
+      "track": "Evolutivo",
+      "titulo": "Endoso cambio clave GS muestra pagos subsecuentes en Carátula Individual y Multiinciso en pago de Contado",
+      "lado": "imprimibles",
+      "en_correo": false,
+      "confirmar": true,
+      "vistas": [
+        "CAR_IND_AUTOS_VIEW"
+      ],
+      "jasper": [
+        "sr_maestra_autos.jrxml"
+      ],
+      "commits": [
+        "d21cb0e4"
+      ],
+      "nota": "Ready for PROD y no figura en la planilla. En Contado, primer recibo = total y subsecuentes en 0. sr_maestra_autos del HEAD también trae lo de Póliza Hidalgo (345053): en el pase del 01/12 se dejó afuera por eso."
+    },
+    {
+      "id": "345053",
+      "tipo": "Bug",
+      "track": "Evolutivo",
+      "titulo": "Ajuste de imprimible para Póliza Hidalgo Multiinciso- el imprimible se visualiza desglosado por producto",
+      "lado": "imprimibles",
+      "en_correo": false,
+      "confirmar": true,
+      "jasper": [
+        "Car_Mul_Autos.jrxml",
+        "sr_maestra_autos.jrxml"
+      ],
+      "commits": [
+        "49038aee"
+      ],
+      "nota": "Ready for PROD y no figura en la planilla. Su historia 339926 sigue In Analysis."
+    }
+  ],
+  "foto": {
+    "tomada": "2026-12-02T15:12:33",
+    "ref": "origin/develop",
+    "errores": {},
+    "vistas": {
+      "CAR_IND_AUTOS_VIEW": {
+        "archivo": "GDS/FASE 1/car-ind-autos.sql",
+        "commit": {
+          "hash": "d21cb0e4",
+          "date": "2026-11-26",
+          "author": "Kevin Odar",
+          "subject": "BUG 345275 carind y car mul autos - Ajuste en cálculo de primer recibo y subsecuentes para pagos al contado en reportes de autos"
+        },
+        "md5_repo": "d0ce0b4a19cbc1ab17e56ddb9c4f17c9",
+        "md5": {
+          "UAT": "9795324ee7975a7ab49300d75d6e8b09",
+          "STST": "d0ce0b4a19cbc1ab17e56ddb9c4f17c9",
+          "PROD": "9795324ee7975a7ab49300d75d6e8b09"
+        }
+      }
+    }
+  }
+}

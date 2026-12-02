@@ -1,0 +1,193 @@
+{
+  "fecha": "2026-11-17",
+  "nombre": "GDS - MX - VoBo liberación a Prod 17 de noviembre de 2026",
+  "fuente": "Correo de VoBo (3 versiones de la tabla: la última suma 325706, 343593 y 343594) más la lista de ítems de INSIS que acompañan a Digital. Lo que tocamos sale de los commits del repo INSOR, del estado de cada ítem en Azure DevOps y del texto de las vistas en UAT, STST y PROD, revisado el 16/11/2026 a la noche.",
+  "notas": [
+    "Lo único nuestro es la US 325706: tres vistas y el Jasper Car_Seg_Oblig. El resto del correo es de INSIS o del front de Digital.",
+    "Las tres vistas de STST (instaladas el 26/10 a las 18:16) son iguales a origin/develop, y ahí las probó QA entre el 29/10 y el 06/11. En PROD, CAR_BENEF_AUTOS_DANIOS_VIEW y VIDAUTO_VIEW son del 31/07, y CAR_RC_USA_VIEW es la del 11/11 (versión anterior más la placa del bug 339756, sin la US).",
+    "Las vistas nuevas tienen las mismas columnas que las de PROD y no tienen otras vistas dependientes: los Jasper de VidAuto, Muerte Accidental y Asistencia EUA no se tocan.",
+    "Car_Seg_Oblig.jrxml (54b94ff3) imprime una sola copia, la versión vigente. No se pudo confirmar que esté desplegado en STST: el 16/11 a las 22:30 OIC de STST respondía HTTP 500 a todo, y en v$sql de STST ya no quedaban consultas del reporte. En PROD sigue la consulta vieja.",
+    "Rec_Pag no cambia: el 29/10 quedó que el recibo de un endoso B muestra los datos del endoso del que toma los montos. Reduce_GS ya sale en PROD.",
+    "340011 (Cot_Mul_Autos de flotilla que no se imprimía) se arregló con configuración de INSIS. El jrxml de Cot_Mul_Autos ya está en PROD desde el 11/11 (7cc148c0). Después del pase conviene ver si el portal (insis.api.gds) empieza a pedir Cot_Mul_Autos en CUST_DOC_PRINTOUT_CTRL.",
+    "Ready for PROD con commits nuestros que no figuran en el correo: 342906 (Rec_Pag INFONAVIT, b4ae68b7), 321240 (certificado INFONAVIT, 27aba4d9) y 322827 (comprobante de salvamento, d9c5dbde). 343011 también figura Ready for PROD, pero ya está en PROD desde el 11/11."
+  ],
+  "items": [
+    {
+      "id": "325706",
+      "tipo": "US",
+      "track": "Evolutivo",
+      "titulo": "Mantenimiento - Versionamiento de imprimibles de endosos - CORE - (Complemento)",
+      "lado": "imprimibles",
+      "vistas": [
+        "CAR_RC_USA_VIEW",
+        "VIDAUTO_VIEW",
+        "CAR_BENEF_AUTOS_DANIOS_VIEW"
+      ],
+      "jasper": [
+        "Car_Seg_Oblig.jrxml"
+      ],
+      "commits": [
+        "54b94ff3",
+        "3b0ce327",
+        "15acc905"
+      ],
+      "nota": "Versión vigente de la póliza en Asistencia EUA, VidAuto, Muerte Accidental y Póliza RC (Car_Seg_Oblig). 3b0ce327 y 15acc905 (agosto) llevan el nombre de la 237275 pero son de esta US. La parte de INSIS es la release S1566 (860-325706-VersionamientoImprimibles)."
+    },
+    {
+      "id": "322918",
+      "tipo": "US",
+      "track": "Evolutivo",
+      "titulo": "GDS - Transversal Daños - Descuentos a nivel objeto y cobertura en los primeros productos liberados",
+      "lado": "insis",
+      "nota": "Configuración de descuentos y recargos en 2101, 2102, 2103, 2204 y 2307 (release S1628). Sin commits en INSOR."
+    },
+    {
+      "id": "SCTASK0808413",
+      "tipo": "Task",
+      "track": "L2",
+      "titulo": "Asignar ramo de autos al tipo de cédula C de agentes",
+      "lado": "sin_registro",
+      "nota": "Tarea de ServiceNow sobre agentes; no es de imprimibles."
+    },
+    {
+      "id": "308382",
+      "tipo": "US",
+      "track": "Evolutivo",
+      "titulo": "GDS | Siniestros | TRANSVERSAL - No exceder la suma asegurada en ningún servicio",
+      "lado": "insis",
+      "nota": "Scripts de INSIS (releases S1552, S1584, S1662). Sin commits en INSOR."
+    },
+    {
+      "id": "343593",
+      "tipo": "Bug",
+      "track": "Evolutivo",
+      "titulo": "Interno | Optimización de PJ - P08b_CK53_EMISOR_E_SB_N",
+      "lado": "insis",
+      "nota": "PJ = Póliza Jalisco: emisión en sesiones (release S1668). Sin commits en INSOR."
+    },
+    {
+      "id": "343594",
+      "tipo": "US",
+      "track": "Evolutivo",
+      "titulo": "Interno | Mejora performance PJ",
+      "lado": "insis",
+      "nota": "Póliza Jalisco, emisión por FA (release S1673). En Azure DevOps sigue Delivered to UAT. Sin commits en INSOR."
+    },
+    {
+      "id": "339814",
+      "tipo": "Habilitador",
+      "track": "Evolutivo-Digital",
+      "titulo": "GDS - Tarjeta de negocio | Mostrar todas las sumas aseguradas y deducibles - FRONT | despliegue 1",
+      "lado": "no_aplica",
+      "nota": "Front de Digital."
+    },
+    {
+      "id": "328041",
+      "tipo": "Bug",
+      "track": "Evolutivo-Digital",
+      "titulo": "Multi-inciso RC Fallecimiento y Asistencia EUA/Canadá opcional | Motos Individual Prestigio - Se duplica la cobertura RC Fallecimiento",
+      "lado": "no_aplica",
+      "nota": "Closed en Azure DevOps. Sin commits en INSOR."
+    },
+    {
+      "id": "340727",
+      "tipo": "Habilitador",
+      "track": "Evolutivo-Digital",
+      "titulo": "Usuarios de áreas internas - Al recotizar no muestra información correcta de step 2 - FRONT | despliegue 1",
+      "lado": "no_aplica",
+      "nota": "Front de Digital."
+    },
+    {
+      "id": "341627",
+      "tipo": "Habilitador",
+      "track": "Evolutivo-Digital",
+      "titulo": "Usuarios de áreas internas - Importe incorrecto al recotizar Fronterizos - FRONT | despliegue 1",
+      "lado": "no_aplica",
+      "nota": "Front de Digital."
+    },
+    {
+      "id": "340011",
+      "tipo": "Bug",
+      "track": "Evolutivo-Digital",
+      "titulo": "Multi-inciso RC Fallecimiento y Asistencia EUA/Canadá opcional | No se imprime PDF de Cotización",
+      "lado": "insis",
+      "nota": "INSIS no pedía el Cot_Mul_Autos al cotizar por el portal. Se arregló con configuración de INSIS (habilitador 284614 y nombre del archivo); Closed el 04/11. El reporte ya está en PROD."
+    },
+    {
+      "id": "342880",
+      "tipo": "Habilitador",
+      "track": "Evolutivo-Digital",
+      "titulo": "Usuarios de áreas internas - Muestra error de descuento diferenciado - FRONT | despliegue 1",
+      "lado": "no_aplica",
+      "nota": "Front de Digital."
+    },
+    {
+      "id": "343431",
+      "tipo": "Habilitador",
+      "track": "Evolutivo-Digital",
+      "titulo": "Multi-inciso RC Fallecimiento y Asistencia EUA/Canadá opcional | No muestra en póliza coberturas adicionales contratadas - FRONT | despliegue 2",
+      "lado": "no_aplica",
+      "nota": "Front de Digital. En Azure DevOps sigue en Test (12/11)."
+    },
+    {
+      "id": "340009",
+      "tipo": "Habilitador",
+      "track": "Evolutivo-Digital",
+      "titulo": "GDS - Autos | Validación de placa ya existente en emisión y endoso de placas - FRONT | despliegue 1",
+      "lado": "no_aplica",
+      "nota": "Front de Digital."
+    }
+  ],
+  "foto": {
+    "tomada": "2026-11-16T23:32:48",
+    "ref": "origin/develop",
+    "errores": {},
+    "vistas": {
+      "CAR_RC_USA_VIEW": {
+        "archivo": "GDS/FASE 1/car-rc-usa.sql",
+        "commit": {
+          "hash": "54b94ff3",
+          "date": "2026-10-27",
+          "author": "Kevin Odar",
+          "subject": "US 325706 - Actualización de varios imprimibles por endoso (rec pag, car rc, car benef, vidauto, car seg, oblig)"
+        },
+        "md5_repo": "26bd5eacbc1a02438b58dbbd598e6c75",
+        "md5": {
+          "UAT": "bf8f35c5fcc360bb384c44ca52e86a10",
+          "STST": "26bd5eacbc1a02438b58dbbd598e6c75",
+          "PROD": "002788acf63891703efee0b986fc83dc"
+        }
+      },
+      "VIDAUTO_VIEW": {
+        "archivo": "GDS/FASE 1/vidauto_view.sql",
+        "commit": {
+          "hash": "54b94ff3",
+          "date": "2026-10-27",
+          "author": "Kevin Odar",
+          "subject": "US 325706 - Actualización de varios imprimibles por endoso (rec pag, car rc, car benef, vidauto, car seg, oblig)"
+        },
+        "md5_repo": "d3894f469421a86755a0124f0870e76c",
+        "md5": {
+          "UAT": "6439da0d2c190341b0a7c3085a48f96d",
+          "STST": "d3894f469421a86755a0124f0870e76c",
+          "PROD": "6439da0d2c190341b0a7c3085a48f96d"
+        }
+      },
+      "CAR_BENEF_AUTOS_DANIOS_VIEW": {
+        "archivo": "GDS/FASE 1/car-benef_autos_danios.sql",
+        "commit": {
+          "hash": "54b94ff3",
+          "date": "2026-10-27",
+          "author": "Kevin Odar",
+          "subject": "US 325706 - Actualización de varios imprimibles por endoso (rec pag, car rc, car benef, vidauto, car seg, oblig)"
+        },
+        "md5_repo": "03144674c1187cef604877157bf68ceb",
+        "md5": {
+          "UAT": "9600e140fd05b7f1228cba8c56d7f585",
+          "STST": "03144674c1187cef604877157bf68ceb",
+          "PROD": "9600e140fd05b7f1228cba8c56d7f585"
+        }
+      }
+    }
+  }
+}
