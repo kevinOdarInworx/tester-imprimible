@@ -447,6 +447,50 @@ por release. No consulta la base: lee `releases/AAAA-MM-DD.json`
 - Primer release registrado: 2026-10-06 (17 ítems del correo + 9 que no
   figuraban en él; 10 con cambios nuestros, 5 vistas).
 
+## Página "IP050 y sábanas" (`/insordb`)
+
+Página aparte (link arriba a la derecha de la principal) para herramientas
+sobre **INSORDB**, la base de la IP050 (esquema `INSOR_DM_IP050`) y de las
+sábanas, que no es RAWDB. Tiene su propio selector de ambiente (UAT y STST de
+INSORDB, `INSORDB_ENVIRONMENTS` en `config/environments.py`, sin default) y
+pestañas para ir sumando herramientas. Entra con el `DB_USER` del `.env`
+(DM_DBA), que en INSORDB UAT/STST tiene `UPDATE ANY TABLE` (verificado el
+02/12); el equipo usa `INSOR_DM_IP050` en SQL Developer, no hace falta acá.
+
+**Corridas IP050 trabadas** (`insordb.py`): QA pide cada tanto pasar a
+SUCCESS las corridas de la IP050 de Autos que quedaron en READY/QUEUED
+(mientras la última con datos siga así, el freno no deja avanzar a las
+siguientes). A mano era:
+
+```sql
+UPDATE INSOR_DM_IP050.CUST_POL_SIGS_IP050_RUN_CTRL
+   SET STATUS = 'SUCCESS'
+ WHERE STATUS NOT IN ('SUCCESS','ERROR');
+COMMIT;
+```
+
+- `/insordb/ip050/pendientes` muestra esas filas (CTRL_RUN_ID, STATUS,
+  START/END_TIME, ATTRD1 = fecha desde del delta, ATTRC1 = pólizas de la
+  corrida, UPDATED_ON/BY), la última corrida terminada como referencia y el
+  UPDATE exacto. Se dispara solo al elegir ambiente (es lectura).
+- `/insordb/ip050/success` corre después de una confirmación en un modal.
+  Recibe los `CTRL_RUN_ID` que vio el usuario, bloquea las pendientes de ese
+  momento (`FOR UPDATE NOWAIT`) y, si no son exactamente esas (entra una
+  corrida cada 5 min, o una pasó sola a SUCCESS: en el flujo normal la pasa
+  `insor.api.gds`), no toca nada y devuelve la lista nueva (409). Si coinciden,
+  `UPDATE … WHERE <mismo filtro> AND CTRL_RUN_ID IN (…)`, verifica el
+  `rowcount` y hace COMMIT. ORA-00054 (la IP050 tiene la fila tomada) también
+  se devuelve como 409. Solo cambia STATUS, igual que el update a mano
+  (UPDATED_ON/BY quedan como estaban).
+- Cada intento queda en `backups/ip050_run_ctrl.jsonl` (ambiente, ids,
+  estado anterior, resultado).
+- `_PooledConnection` (`db.py`) ganó `commit()`/`rollback()` para esto: la
+  conexión es compartida entre pedidos, así que ante cualquier error se hace
+  rollback en el mismo pedido para no dejar filas bloqueadas.
+- **Probarlo sin cambiar datos:** parchear `db._PooledConnection.commit` para
+  que haga rollback (así se probó el 02/12 en STST con la corrida 105532: el
+  update tocó 1 fila y quedó QUEUED).
+
 ## Archivos clave
 
 - `app.py` — rutas Flask: `/`, `/cases`, `/products`, `/policy_cases`,
@@ -454,7 +498,10 @@ por release. No consulta la base: lee `releases/AAAA-MM-DD.json`
   `/report_families`, `/run_case`, `/doc_resolve`, `/doc_for_policy`,
   `/doc_download`, `/pdf/<token>`, `/vistas/repo_info`, `/vistas/repo_index`,
   `/vistas/fuente`, `/vistas/diff`, `/vistas/repo_fetch`, `/releases`,
-  `/releases/<fecha>`.
+  `/releases/<fecha>`, `/insordb`, `/insordb/ip050/pendientes`,
+  `/insordb/ip050/success`.
+- `insordb.py` + `templates/insordb.html` — página "IP050 y sábanas", ver
+  arriba.
 - `releases.py` + `releases/*.json` — registro de releases y foto de sus
   vistas, ver "Pestaña Releases".
 - `vistas.py` / `repo_views.py` / `sqltext.py` — texto de las vistas en la
@@ -482,7 +529,9 @@ por release. No consulta la base: lee `releases/AAAA-MM-DD.json`
   pdfplumber no siempre reproduce igual entre renders).
 - `db.py` / `config/environments.py` — túnel SSH + conexión Oracle, copiado
   de `generar-imprimibles` con `LOCAL_PORT` propios (15221-15225) para poder
-  correr las tres apps a la vez. No trae copia propia de la clave SSH ni del
+  correr las tres apps a la vez (INSORDB: 15241-15242; los 1523x los usa el
+  skill sql-gds hacia otros destinos, y un puerto que ya escucha se reusa sin
+  mirar a dónde va). No trae copia propia de la clave SSH ni del
   Instant Client: `.env` apunta con rutas relativas a los de
   `generar-imprimibles` (`SSH_KEY_PATH`, `ORACLE_CLIENT_LIB`).
 
@@ -509,8 +558,11 @@ por release. No consulta la base: lee `releases/AAAA-MM-DD.json`
   tenga carpeta (y de hecho `Car_Mul_V3` hoy no aparece: su carpeta está
   vacía en disco, verificado — puede haber sido reorganizada fuera de esta
   app).
-- `templates/index.html` — frontend único, reutiliza los tokens de diseño
-  (colores, pills, tabla de diff) de `versiones-vistas-imprimibles`.
+- `templates/index.html` — frontend de la página principal, reutiliza los
+  tokens de diseño (colores, pills, tabla de diff) de
+  `versiones-vistas-imprimibles`. Los estilos están en
+  `templates/_estilos.html` (`{% include %}`), compartidos con
+  `insordb.html`.
 
   **Única dependencia externa de toda la app**: en la pestaña "Por
   identificador" se puede pegar (Ctrl+V), arrastrar o elegir una imagen
@@ -548,7 +600,8 @@ por release. No consulta la base: lee `releases/AAAA-MM-DD.json`
 ## Convenciones
 
 - Comentarios y docstrings en español, estilo conciso.
-- Nunca tocar bases INSIS, solo RAWDB (INSOR).
+- Nunca tocar bases INSIS, solo RAWDB (INSOR) e INSORDB (página IP050 y
+  sábanas).
 - Secretos en `.env` (no se commitea); ver `.env.example`.
 - No hay tests ni build step; para probar cambios correr `python app.py` (o
   `run.bat`) contra un ambiente real.

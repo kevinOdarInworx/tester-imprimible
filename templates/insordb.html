@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>IP050 y sábanas</title>
+  {% include "_estilos.html" %}
+</head>
+<body>
+  <div class="wrap">
+    <header class="top">
+      <div class="logo">🗄️</div>
+      <div>
+        <h1>IP050 y sábanas</h1>
+        <p class="sub">Herramientas sobre INSORDB, la base de la IP050 y de las sábanas (no es la de los imprimibles).</p>
+      </div>
+      <a class="nav-link" href="/">← Tester de imprimibles</a>
+    </header>
+
+    <div class="card">
+      <h2>Ambiente</h2>
+      <div style="max-width:320px">
+        <label for="env">Ambiente</label>
+        <select id="env">
+          <option value="" selected disabled>Elegí un ambiente…</option>
+          {% for e in environments %}<option value="{{ e.key }}">{{ e.label }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="hint">Entra con el mismo usuario de la app (no con el de SQL Developer), que puede leer y actualizar estas tablas.</div>
+    </div>
+
+    <div class="tabs" style="margin-bottom:18px">
+      <button class="tab-btn active" type="button">Corridas IP050 trabadas</button>
+    </div>
+
+    <div class="card">
+      <h2>Pasar a SUCCESS las corridas trabadas de la IP050 de Autos</h2>
+      <p class="tool-intro">Busca en la tabla de control de la IP050 de Autos las corridas que no están en SUCCESS ni ERROR. Mientras la última corrida con datos siga en READY o QUEUED, las siguientes se quedan esperando. Primero se muestran las filas; el update se ejecuta recién cuando lo confirmás, y solo sobre las corridas que viste.</p>
+      <button id="btnBuscar" type="button" disabled>Buscar pendientes</button>
+      <div id="accion"></div>
+      <div id="pend"></div>
+    </div>
+  </div>
+  <div id="modal"></div>
+
+  <script>
+    const $ = id => document.getElementById(id);
+    const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const estado = { env: null, filas: [], sql: null, ocupado: false };
+
+    // Mismos nombres de columna que en SQL Developer; el title explica las dos genéricas.
+    const COLS = [
+      ['CTRL_RUN_ID'], ['STATUS'], ['START_TIME'], ['END_TIME'],
+      ['ATTRD1', 'Fecha desde la que mira el delta'], ['ATTRC1', 'Cuántas pólizas trajo la corrida'],
+      ['UPDATED_ON'], ['UPDATED_BY'],
+    ];
+
+    function envLabel(env) {
+      const opt = [...$('env').options].find(o => o.value === env);
+      return opt ? opt.textContent : env;
+    }
+
+    function statusPill(s) {
+      const cls = s === 'SUCCESS' ? 'pill-ok' : s === 'ERROR' ? 'pill-bad' : s === 'READY' ? 'pill-warn' : 'pill-miss';
+      return `<span class="pill ${cls}">${esc(s ?? '(vacío)')}</span>`;
+    }
+
+    function celda(col, f) {
+      if (col === 'STATUS') return `<td>${statusPill(f.STATUS)}</td>`;
+      const v = f[col];
+      const num = col === 'CTRL_RUN_ID' || col === 'ATTRC1';
+      return `<td class="${num ? 'num ' : ''}mono">${v == null ? '<span class="muted">—</span>' : esc(v)}</td>`;
+    }
+
+    function tabla(filas, cols = COLS) {
+      const head = cols.map(([c, t]) => `<th${t ? ` title="${esc(t)}"` : ''}>${esc(c)}</th>`).join('');
+      const body = filas.map(f => `<tr>${cols.map(([c]) => celda(c, f)).join('')}</tr>`).join('');
+      return `<div class="cases-wrap" style="overflow-x:auto"><table class="cases"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div>`;
+    }
+
+    function tablaDespues(filas) {
+      const body = filas.map(f => `<tr><td class="num mono">${esc(f.CTRL_RUN_ID)}</td><td>${statusPill(f.STATUS_ANTES)}</td>`
+        + `<td>${statusPill(f.STATUS)}</td><td class="mono">${esc(f.START_TIME)}</td><td class="num mono">${esc(f.ATTRC1 ?? '—')}</td></tr>`).join('');
+      return `<div class="cases-wrap"><table class="cases"><thead><tr><th>CTRL_RUN_ID</th><th>Antes</th><th>Ahora</th><th>START_TIME</th><th>ATTRC1</th></tr></thead><tbody>${body}</tbody></table></div>`;
+    }
+
+    function setOcupado(b) {
+      estado.ocupado = b;
+      $('btnBuscar').disabled = b || !$('env').value;
+      const p = $('btnPasar');
+      if (p) p.disabled = b;
+    }
+
+    function ultimaLinea(u) {
+      if (!u) return '';
+      return `<div class="ultima">Última corrida terminada: ${esc(u.CTRL_RUN_ID)} · ${esc(u.STATUS)} · empezó ${esc(u.START_TIME)}`
+        + `${u.END_TIME ? ' · terminó ' + esc(u.END_TIME) : ''}</div>`;
+    }
+
+    function renderPendientes(env, d) {
+      estado.env = env; estado.filas = d.filas; estado.sql = d.sql;
+      if (!d.filas.length) {
+        $('pend').innerHTML = `<div class="banner ok" style="margin-top:16px"><div class="banner-icon">✓</div>No hay corridas pendientes en ${esc(envLabel(env))}.</div>${ultimaLinea(d.ultima)}`;
+        return;
+      }
+      const n = d.filas.length;
+      let html = `<div class="stats" style="margin-top:18px"><span class="badge"><strong>${n}</strong> corrida${n === 1 ? '' : 's'} sin SUCCESS ni ERROR en ${esc(envLabel(env))}</span></div>`
+        + tabla(d.filas) + ultimaLinea(d.ultima);
+      if (d.sin_id) {
+        html += `<div class="banner warn" style="margin-top:14px"><div class="banner-icon">!</div>Hay corridas sin CTRL_RUN_ID: esas hay que verlas a mano.</div>`;
+      } else {
+        html += `<div class="doc-label" style="margin-top:16px">Lo que se va a ejecutar</div><pre class="pisar-create">${esc(d.sql)}</pre>`
+          + `<div class="tool-actions"><button class="danger" id="btnPasar" type="button">Pasar ${n === 1 ? 'la corrida' : `las ${n} corridas`} a SUCCESS…</button>`
+          + `<span class="muted">Pide confirmación antes de ejecutar.</span></div>`;
+      }
+      $('pend').innerHTML = html;
+      const p = $('btnPasar');
+      if (p) p.addEventListener('click', confirmar);
+    }
+
+    async function buscar() {
+      const env = $('env').value;
+      if (!env || estado.ocupado) return;
+      setOcupado(true);
+      $('pend').innerHTML = '<div class="hint" style="margin-top:16px"><span class="spinner"></span> Consultando…</div>';
+      try {
+        const r = await fetch('/insordb/ip050/pendientes', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ env }),
+        });
+        const d = await r.json();
+        if (env !== $('env').value) return;  // cambió el ambiente mientras tanto
+        if (!r.ok) throw new Error(d.error || `HTTP ${r.status}`);
+        renderPendientes(env, d);
+      } catch (e) {
+        $('pend').innerHTML = `<div class="error" style="margin-top:16px">${esc(e.message)}</div>`;
+      } finally {
+        setOcupado(false);
+      }
+    }
+
+    function cerrarModal() { $('modal').innerHTML = ''; }
+
+    function confirmar() {
+      const n = estado.filas.length;
+      const cols = [['CTRL_RUN_ID'], ['STATUS'], ['START_TIME'], ['ATTRC1', 'Cuántas pólizas trajo la corrida']];
+      $('modal').innerHTML = `<div class="modal-bg" id="modalBg"><div class="modal" role="dialog" aria-modal="true">
+        <h2>¿Pasar ${n === 1 ? 'esta corrida' : `estas ${n} corridas`} a SUCCESS en ${esc(envLabel(estado.env))}?</h2>
+        <div class="banner warn"><div class="banner-icon">!</div>Se actualiza y se hace COMMIT. Desde acá no se puede deshacer.</div>
+        ${tabla(estado.filas, cols)}
+        <pre class="pisar-create" style="margin-top:12px">${esc(estado.sql)}</pre>
+        <div class="modal-actions">
+          <button class="secondary" id="mCancelar" type="button">Cancelar</button>
+          <button class="danger" id="mOk" type="button">Sí, actualizar y hacer commit</button>
+        </div>
+      </div></div>`;
+      $('mCancelar').addEventListener('click', cerrarModal);
+      $('modalBg').addEventListener('click', e => { if (e.target.id === 'modalBg' && !$('mOk').disabled) cerrarModal(); });
+      $('mOk').addEventListener('click', ejecutar);
+      $('mCancelar').focus();
+    }
+
+    async function ejecutar() {
+      const env = estado.env, ids = estado.filas.map(f => f.CTRL_RUN_ID);
+      $('mOk').disabled = true; $('mCancelar').disabled = true;
+      $('mOk').innerHTML = '<span class="spinner"></span> Actualizando…';
+      setOcupado(true);
+      try {
+        const r = await fetch('/insordb/ip050/success', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ env, ids }),
+        });
+        const d = await r.json();
+        cerrarModal();
+        if (r.status === 409) {
+          $('accion').innerHTML = `<div class="banner warn" style="margin-top:16px"><div class="banner-icon">!</div>${esc(d.error)}</div>`;
+          if (d.pendientes && env === $('env').value) renderPendientes(env, d.pendientes);
+          return;
+        }
+        if (!r.ok) throw new Error(d.error || `HTTP ${r.status}`);
+        const n = d.actualizadas;
+        $('accion').innerHTML = `<div class="banner ok" style="margin-top:16px"><div class="banner-icon">✓</div>`
+          + `${n === 1 ? 'Una fila actualizada' : `${n} filas actualizadas`} y confirmadas (commit) en ${esc(envLabel(env))}.</div>`
+          + `<div style="margin-top:10px">${tablaDespues(d.filas)}</div>`;
+      } catch (e) {
+        cerrarModal();
+        $('accion').innerHTML = `<div class="banner bad" style="margin-top:16px"><div class="banner-icon">✕</div>${esc(e.message)}</div>`;
+        return;
+      } finally {
+        setOcupado(false);
+      }
+      if (env === $('env').value) buscar();  // lo que queda pendiente después del update
+    }
+
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape' && $('mOk') && !$('mOk').disabled) cerrarModal();
+    });
+
+    $('env').addEventListener('change', () => {
+      $('accion').innerHTML = ''; $('pend').innerHTML = '';
+      estado.filas = []; estado.env = null;
+      buscar();
+    });
+    $('btnBuscar').addEventListener('click', () => { $('accion').innerHTML = ''; buscar(); });
+    // Al recargar, el navegador restaura el ambiente sin disparar "change".
+    const syncEnv = () => setOcupado(estado.ocupado);
+    syncEnv();
+    window.addEventListener('pageshow', syncEnv);
+  </script>
+</body>
+</html>

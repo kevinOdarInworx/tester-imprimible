@@ -39,10 +39,33 @@ ENVIRONMENTS = {
 }
 
 
+# INSORDB: la base de la IP050 (esquema INSOR_DM_IP050) y de las sabanas,
+# distinta de RAWDB aunque en UAT y STST este en el mismo host. Solo la usa la
+# pagina /insordb (insordb.py); va en un diccionario aparte para que no
+# aparezca en el selector de ambiente ni en "Comparar vistas". Puertos 1524x:
+# los 1523x los usa el skill sql-gds, con otros destinos, y un puerto que ya
+# escucha se reusa sin mirar a donde va.
+INSORDB_ENVIRONMENTS = {
+    "UAT_INSORDB": {
+        "label": "UAT (INSORDB)",
+        "local_port": 15241,
+        "remote_ip": "10.70.47.101",
+        "service_name": "INSORDB.sngdstools.vcngdsshared.oraclevcn.com",
+    },
+    "STST_INSORDB": {
+        "label": "STST (INSORDB)",
+        "local_port": 15242,
+        "remote_ip": "10.70.36.6",
+        "service_name": "INSORDB.sninsordbstst.gdsinsornonprd.oraclevcn.com",
+    },
+}
+
+
 def get_environment(key: str) -> dict:
     key = (key or "").upper()
-    if key not in ENVIRONMENTS:
+    defs = ENVIRONMENTS.get(key) or INSORDB_ENVIRONMENTS.get(key)
+    if defs is None:
         raise KeyError(f"Ambiente desconocido: {key}")
-    env = dict(ENVIRONMENTS[key])
+    env = dict(defs)
     env["key"] = key
     return env

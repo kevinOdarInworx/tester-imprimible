@@ -31,6 +31,9 @@
 - /releases, /releases/<fecha>: pestaña "Releases" — registro de que
   tocamos de nuestro lado (vistas y Jasper) en cada pase a PROD (releases.py,
   un JSON por release en releases/).
+- /insordb, /insordb/ip050/*: pagina aparte "IP050 y sabanas", herramientas
+  sobre INSORDB (insordb.py). La primera: pasar a SUCCESS las corridas
+  trabadas de la IP050 de Autos, mostrando antes las filas que toca.
 
 Un solo usuario, sin persistencia entre reinicios: los PDFs de la corrida
 viven en memoria (ver _pdf_store).
@@ -45,9 +48,10 @@ from flask import Flask, Response, abort, jsonify, render_template, request
 
 from cases import FAMILIES, list_mul_cases, list_policy_cases, list_products, list_products_sample
 from compare import compare_pdfs, pdf_stats
-from config.environments import ENVIRONMENTS
+from config.environments import ENVIRONMENTS, INSORDB_ENVIRONMENTS
 from documentos import REPORTS as DOC_REPORTS, blank_hint, compute_documents, resolve as resolve_documents
 from printouts import PRINTOUTS_DIR, list_families as list_report_families
+import insordb
 import instalar
 import repo_views
 from reports import OIC_PASSWORD, fetch_report
@@ -467,6 +471,48 @@ def vistas_pisar_route():
         return jsonify({"error": str(exc)}), 400
     except Exception as exc:  # oracle / tunel / git
         return jsonify({"error": f"{type(exc).__name__}: {exc}" if not isinstance(exc, RuntimeError) else str(exc)}), 502
+
+
+def _error_502(exc: Exception):
+    msg = str(exc) if isinstance(exc, RuntimeError) else f"{type(exc).__name__}: {exc}"
+    return jsonify({"error": msg}), 502
+
+
+@app.route("/insordb")
+def insordb_page():
+    envs = [{"key": k, "label": v["label"]} for k, v in INSORDB_ENVIRONMENTS.items()]
+    return render_template("insordb.html", environments=envs)
+
+
+@app.route("/insordb/ip050/pendientes", methods=["POST"])
+def insordb_ip050_pendientes_route():
+    env = (request.get_json(silent=True) or {}).get("env")
+    if env not in INSORDB_ENVIRONMENTS:
+        return jsonify({"error": "Ambiente invalido."}), 400
+    try:
+        return jsonify(insordb.pendientes(env))
+    except Exception as exc:  # oracle / tunel
+        return _error_502(exc)
+
+
+@app.route("/insordb/ip050/success", methods=["POST"])
+def insordb_ip050_success_route():
+    data = request.get_json(silent=True) or {}
+    env = data.get("env")
+    if env not in INSORDB_ENVIRONMENTS:
+        return jsonify({"error": "Ambiente invalido."}), 400
+    try:
+        return jsonify(insordb.pasar_a_success(env, data.get("ids")))
+    except insordb.Conflicto as exc:
+        try:
+            actual = insordb.pendientes(env)
+        except Exception:
+            actual = None
+        return jsonify({"error": str(exc), "conflicto": True, "pendientes": actual}), 409
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
+    except Exception as exc:  # oracle / tunel
+        return _error_502(exc)
 
 
 if __name__ == "__main__":

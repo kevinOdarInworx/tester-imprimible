@@ -191,6 +191,15 @@ class _PooledConnection:
     def cursor(self):
         return self._conn.cursor()
 
+    # Para el DML de insordb.py. Ojo: la conexion es compartida entre
+    # pedidos, asi que quien abre una transaccion tiene que cerrarla (commit
+    # o rollback) en el mismo pedido, o deja filas bloqueadas.
+    def commit(self):
+        self._conn.commit()
+
+    def rollback(self):
+        self._conn.rollback()
+
     def __enter__(self):
         return self
 
